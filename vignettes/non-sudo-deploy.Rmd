@@ -1,0 +1,56 @@
+---
+title: "Deploying to Shiny Server without sudo"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Deploying to Shiny Server without sudo}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+This vignette shows how to deploy to a Shiny Server where you do not have sudo privileges.
+
+Prerequisites:
+
+- You can SSH into the host where Shiny Server runs.
+- You have write access to a directory that Shiny Server serves (or an admin can point Shiny Server to your directory).
+
+Server-side setup (one-time, by an admin):
+
+1. Create a directory owned by your user, e.g. `/home/ubuntu/apps`.
+2. Point Shiny Server to that directory in `shiny-server.conf`:
+
+```
+server {
+  listen 3838;
+  location / {
+    site_dir /home/ubuntu/apps;
+    log_dir  /var/log/shiny-server;
+    directory_index on;
+  }
+}
+```
+
+3. Reload Shiny Server.
+
+Client-side (your machine):
+
+```r
+library(shinyconnect)
+
+setAccount(
+  username = "ubuntu",
+  server = "your.domain",
+  keyfile = "~/.ssh/id_rsa",
+  remotePath = "/home/ubuntu/apps",
+  publicBaseUrl = "https://your.domain"
+  # reloadCommand = "systemctl reload shiny-server" # optional; only if you can run it
+)
+
+deployApp(appDir = "path/to/app", appName = "my-app")
+```
+
+Notes:
+
+- shinyconnect creates `remotePath/appName` without sudo and verifies writability.
+- If Shiny Server watches the `site_dir`, reloading may be unnecessary. If required, ask an admin for a user-accessible reload mechanism (or for a sudoers NOPASSWD rule), then set `reloadCommand` accordingly.
+- For dependencies, consider server-wide installs by an admin for common packages, or include an `renv.lock` for reproducibility. Auto-detection is enabled by default.

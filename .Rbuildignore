@@ -1,0 +1,12 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^vignettes$
+^vignettes/.*
+^inst/doc$
+^SESSION_LOG\.md$
+^SERVER_SETUP\.md$ # optional for CRAN-like clean build
+^\.claude$
+^README\.md$
+^SERVER_SETUP\.md$
+^\.git$
+^\.gitignore$

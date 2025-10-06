@@ -1,0 +1,45 @@
+# R Studio files
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Secrets and keys
+*.pem
+*.key
+*.ppk
+.env
+
+# Local configuration
+config/*.json
+.claude/
+
+# Build artifacts
+*.tar.gz
+*.zip
+inst/doc/
+vignettes/*.html
+vignettes/*.pdf
+
+# Deployment records
+shinyconnect/
+
+# Testing
+*.log
+.Rcheck/
+
+# Internal documentation
+UX_IMPROVEMENTS.md
+future-enhancements/

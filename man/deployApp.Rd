@@ -8,7 +8,7 @@ deployApp(appDir = ".", appName = NULL, appTitle = NULL, forceUpdate = FALSE,
   port = getOption("shinyconnect.port", 22),
   username = getOption("shinyconnect.username"),
   keyfile = getOption("shinyconnect.keyfile"),
-  remotePath = getOption("shinyconnect.remotePath", "/srv/shiny-apps"),
+  remotePath = getOption("shinyconnect.remotePath", "/srv/shiny-server"),
   publicBaseUrl = getOption("shinyconnect.public_base_url"),
   reloadCommand = getOption("shinyconnect.reload_command"))
 }

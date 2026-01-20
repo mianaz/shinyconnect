@@ -9,10 +9,13 @@
 createBundle <- function(appDir, includeDependencies = TRUE) {
   # Get list of files to bundle
   files <- listBundleFiles(appDir)
-  
+
   if (length(files) == 0) {
     stop("No files found to bundle in ", appDir)
   }
+
+  # Warn about potentially sensitive files that will be included
+  warnSensitiveFiles(files)
   
   # Create temp directory for bundle
   bundleDir <- tempfile("bio-bundle-")
@@ -32,9 +35,9 @@ createBundle <- function(appDir, includeDependencies = TRUE) {
   if (includeDependencies) {
     dependencies <- detectDependencies(appDir)
     if (length(dependencies) > 0) {
-      # Create package installation script
-      scriptPath <- writePackageScript(dependencies, bundleDir, 
-                                        useRenv = file.exists(file.path(appDir, "renv.lock")))
+      # Create package installation script (writes to bundleDir as side effect)
+      writePackageScript(dependencies, bundleDir,
+                         useRenv = file.exists(file.path(appDir, "renv.lock")))
     }
   }
   
@@ -80,22 +83,59 @@ createBundle <- function(appDir, includeDependencies = TRUE) {
 #' @return Character vector of relative file paths
 #' @keywords internal
 listBundleFiles <- function(appDir) {
+  # Normalize the app directory path for security checks
+ appDir <- normalizePath(appDir, mustWork = TRUE)
+
   # Get all files
   allFiles <- list.files(appDir, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+
+  # Security: Filter out symlinks that could point outside the app directory
+  # This prevents path traversal attacks via malicious symlinks
+  safePaths <- vapply(allFiles, function(f) {
+    fullPath <- file.path(appDir, f)
+    # Check if it's a symlink
+    if (isTRUE(nzchar(Sys.readlink(fullPath)))) {
+      # Resolve the symlink and check if it's within appDir
+      resolved <- tryCatch(normalizePath(fullPath, mustWork = TRUE), error = function(e) NA)
+      if (is.na(resolved) || !startsWith(resolved, appDir)) {
+        return(FALSE)  # Symlink points outside app directory
+      }
+    }
+    TRUE
+  }, logical(1))
+  allFiles <- allFiles[safePaths]
   
-  # Exclude patterns
+  # Exclude patterns - includes security-sensitive files
+
   excludePatterns <- c(
+    # Version control and IDE
     "^\\.git/",
     "^\\.Rproj\\.user/",
     "^\\.Rhistory$",
     "^\\.RData$",
     "(^|/)\\.DS_Store$",
     "^\\.claude/",
+    "^.*\\.Rproj$",
+    # Deployment metadata
     "^rsconnect/",
     "^shinyconnect/",
     "^packrat/",
     "^renv/",
-    "^.*\\.Rproj$"
+    # Security-sensitive files - prevent accidental credential exposure
+    "^\\.env$",
+    "^\\.env\\.",        # .env.local, .env.production, etc.
+    "(^|/)secrets?/",    # secrets/ or secret/ directories
+    "(^|/)credentials?/", # credentials/ directories
+    "\\.pem$",           # SSL/SSH private keys
+    "\\.key$",           # Private keys
+    "(^|/)id_rsa",       # SSH private keys
+    "(^|/)id_ed25519",   # SSH private keys
+    "(^|/)\\.htpasswd$", # Apache password files
+    "(^|/)\\.netrc$",    # Network credentials
+    "credentials\\.json$", # GCP/API credentials
+    "service[_-]?account.*\\.json$", # Service account keys
+    "\\.pfx$",           # Certificate files
+    "\\.p12$"            # Certificate files
   )
   
   # Check for .rscignore or .mianaignore
@@ -225,4 +265,44 @@ createPackageManifest <- function(packages) {
   }
   
   return(pkgList)
+}
+
+#' Warn About Potentially Sensitive Files
+#'
+#' Checks the file list for patterns that might indicate sensitive content
+#' and warns the user before deployment.
+#'
+#' @param files Character vector of file paths to check
+#' @keywords internal
+warnSensitiveFiles <- function(files) {
+  # Patterns that might indicate sensitive content even if not auto-excluded
+  sensitivePatterns <- c(
+    "password",
+    "secret",
+    "token",
+    "api[_-]?key",
+    "private",
+    "\\.key$",
+    "\\.pem$",
+    "config\\.json$",  # May contain credentials
+    "settings\\.json$" # May contain credentials
+  )
+
+  suspicious <- character(0)
+  for (pattern in sensitivePatterns) {
+    matches <- files[grepl(pattern, files, ignore.case = TRUE)]
+    suspicious <- c(suspicious, matches)
+  }
+
+  suspicious <- unique(suspicious)
+
+  if (length(suspicious) > 0) {
+    cli::cli_alert_warning("The following files may contain sensitive information:")
+    for (f in suspicious) {
+      cli::cli_alert_info("  - {f}")
+    }
+    cli::cli_alert_info("Review these files before deployment. Use .bioignore or .rscignore to exclude them.")
+  }
+
+  invisible(NULL)
 }

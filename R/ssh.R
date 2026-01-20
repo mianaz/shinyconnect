@@ -13,7 +13,24 @@ uploadBundle <- function(bundlePath, appName, server, port, username, keyfile, r
   if (!requireNamespace("ssh", quietly = TRUE)) {
     stop("Package 'ssh' is required for deployment. Install it with: install.packages('ssh')")
   }
-  
+
+  # Validate inputs to prevent injection attacks
+  if (!is.character(server) || length(server) != 1 || !grepl("^[a-zA-Z0-9._-]+$", server)) {
+    stop("Invalid server address: must contain only alphanumeric characters, dots, hyphens, and underscores")
+  }
+  if (!is.character(username) || length(username) != 1 || !grepl("^[a-zA-Z0-9_-]+$", username)) {
+    stop("Invalid username: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.numeric(port) || port < 1 || port > 65535) {
+    stop("Invalid port: must be a number between 1 and 65535")
+  }
+  if (!is.character(appName) || length(appName) != 1 || !grepl("^[a-zA-Z0-9_-]+$", appName)) {
+    stop("Invalid appName: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.character(remotePath) || length(remotePath) != 1 || grepl("[;|&`$]", remotePath)) {
+    stop("Invalid remotePath: contains forbidden shell characters")
+  }
+
   # Expand keyfile path
   keyfile <- normalizePath(keyfile, mustWork = TRUE)
   
@@ -83,6 +100,35 @@ uploadBundle <- function(bundlePath, appName, server, port, username, keyfile, r
 #' @param remotePath Base path on server
 #' @keywords internal
 configureApp <- function(appName, server, port, username, keyfile, remotePath, reloadCommand = NULL) {
+  # Validate inputs to prevent injection attacks
+  if (!is.character(server) || length(server) != 1 || !grepl("^[a-zA-Z0-9._-]+$", server)) {
+    stop("Invalid server address: must contain only alphanumeric characters, dots, hyphens, and underscores")
+  }
+  if (!is.character(username) || length(username) != 1 || !grepl("^[a-zA-Z0-9_-]+$", username)) {
+    stop("Invalid username: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.numeric(port) || port < 1 || port > 65535) {
+    stop("Invalid port: must be a number between 1 and 65535")
+  }
+  if (!is.character(appName) || length(appName) != 1 || !grepl("^[a-zA-Z0-9_-]+$", appName)) {
+    stop("Invalid appName: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.character(remotePath) || length(remotePath) != 1 || grepl("[;|&`$]", remotePath)) {
+    stop("Invalid remotePath: contains forbidden shell characters")
+  }
+  # Validate reloadCommand if provided - only allow safe system commands
+  if (!is.null(reloadCommand) && nzchar(reloadCommand)) {
+    # Only allow specific safe patterns for reload commands
+    safePatterns <- c(
+      "^(sudo\\s+(-n\\s+)?)?systemctl\\s+(reload|restart)\\s+shiny-server$",
+      "^(sudo\\s+(-n\\s+)?)?service\\s+shiny-server\\s+(reload|restart)$",
+      "^(sudo\\s+(-n\\s+)?)?/etc/init\\.d/shiny-server\\s+(reload|restart)$"
+    )
+    if (!any(vapply(safePatterns, function(p) grepl(p, reloadCommand), logical(1)))) {
+      stop("Invalid reloadCommand: only standard systemctl/service reload commands are allowed for security")
+    }
+  }
+
   keyfile <- normalizePath(keyfile, mustWork = TRUE)
   
   # Include port in host string if not default
@@ -134,33 +180,56 @@ configureApp <- function(appName, server, port, username, keyfile, remotePath, r
 #' Helper function to execute commands via SSH using processx
 #'
 #' @param command Command to execute
-#' @param server Server address  
+#' @param server Server address
 #' @param port SSH port
 #' @param username SSH username
 #' @param keyfile Path to SSH key file
 #' @return Command output
 #' @keywords internal
 sshExec <- function(command, server, port, username, keyfile) {
-  keyfile <- normalizePath(keyfile, mustWork = TRUE)
-  
-  sshCmd <- sprintf(
-    "ssh -i %s -p %d -o StrictHostKeyChecking=no %s@%s '%s'",
-    shQuote(keyfile),
-    port,
-    username,
-    server,
-    command
-  )
-  
-  result <- processx::run(
-    "sh", 
-    c("-c", sshCmd),
-    error_on_status = FALSE
-  )
-  
-  if (result$status != 0) {
-    stop("SSH command failed: ", result$stderr)
+
+  # Validate inputs to prevent injection attacks
+  if (!is.character(server) || length(server) != 1 || !grepl("^[a-zA-Z0-9._-]+$", server)) {
+    stop("Invalid server address: must contain only alphanumeric characters, dots, hyphens, and underscores")
   }
-  
-  result$stdout
+  if (!is.character(username) || length(username) != 1 || !grepl("^[a-zA-Z0-9_-]+$", username)) {
+    stop("Invalid username: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.numeric(port) || port < 1 || port > 65535) {
+    stop("Invalid port: must be a number between 1 and 65535")
+  }
+
+  keyfile <- normalizePath(keyfile, mustWork = TRUE)
+
+  # Use ssh package instead of shell command to avoid command injection
+  # The ssh package handles escaping properly
+  if (!requireNamespace("ssh", quietly = TRUE)) {
+    stop("Package 'ssh' is required. Install it with: install.packages('ssh')")
+  }
+
+  host <- if (port != 22) {
+    paste0(username, "@", server, ":", port)
+  } else {
+    paste0(username, "@", server)
+  }
+
+  session <- tryCatch({
+    ssh::ssh_connect(
+      host = host,
+      keyfile = keyfile,
+      verbose = FALSE
+    )
+  }, error = function(e) {
+    stop("Failed to connect via SSH: ", e$message)
+  })
+
+  on.exit(ssh::ssh_disconnect(session), add = TRUE)
+
+  result <- ssh::ssh_exec_internal(session, command = command)
+
+  if (result$status != 0) {
+    stop("SSH command failed: ", rawToChar(result$stderr))
+  }
+
+  rawToChar(result$stdout)
 }

@@ -12,12 +12,12 @@ R Markdown documents, and Plumber APIs to your Shiny Server via SSH.
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/yourusername/shinyconnect}
-  \item Report bugs at \url{https://github.com/yourusername/shinyconnect/issues}
+  \item \url{https://github.com/mianaz/shinyconnect}
+  \item Report bugs at \url{https://github.com/mianaz/shinyconnect/issues}
 }
 
 }
 \author{
-\strong{Maintainer}: Your Name \email{your.email@example.com}
+\strong{Maintainer}: Ziyu Zeng \email{zzeng4@nd.edu}
 
 }

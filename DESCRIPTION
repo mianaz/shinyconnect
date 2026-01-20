@@ -18,8 +18,7 @@ Imports:
     jsonlite,
     rappdirs,
     utils,
-    ssh,
-    processx
+    ssh
 Suggests:
     knitr,
     rmarkdown,

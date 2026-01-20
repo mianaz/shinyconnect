@@ -26,11 +26,52 @@ setAccount <- function(username,
                        remotePath = "/srv/shiny-server",
                        publicBaseUrl = NULL,
                        reloadCommand = NULL) {
-  
+
   if (missing(username)) {
     stop("Username is required")
   }
-  
+
+ # Validate username to prevent injection attacks
+  if (!is.character(username) || length(username) != 1 || !grepl("^[a-zA-Z0-9_-]+$", username)) {
+    stop("Invalid username: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+
+  # Validate server if provided
+  if (!is.null(server) && nzchar(server)) {
+    if (!is.character(server) || length(server) != 1 || !grepl("^[a-zA-Z0-9._-]+$", server)) {
+      stop("Invalid server address: must contain only alphanumeric characters, dots, hyphens, and underscores")
+    }
+  }
+
+  # Validate port
+  if (!is.numeric(port) || port < 1 || port > 65535) {
+    stop("Invalid port: must be a number between 1 and 65535")
+  }
+
+  # Validate remotePath - no shell metacharacters
+  if (!is.character(remotePath) || length(remotePath) != 1 || grepl("[;|&`$]", remotePath)) {
+    stop("Invalid remotePath: contains forbidden shell characters")
+  }
+
+  # Validate publicBaseUrl if provided - must be a valid URL pattern
+  if (!is.null(publicBaseUrl) && nzchar(publicBaseUrl)) {
+    if (!grepl("^https?://[a-zA-Z0-9._-]+(:[0-9]+)?(/.*)?$", publicBaseUrl)) {
+      stop("Invalid publicBaseUrl: must be a valid HTTP/HTTPS URL")
+    }
+  }
+
+  # Validate reloadCommand if provided - only allow safe system commands
+  if (!is.null(reloadCommand) && nzchar(reloadCommand)) {
+    safePatterns <- c(
+      "^(sudo\\s+(-n\\s+)?)?systemctl\\s+(reload|restart)\\s+shiny-server$",
+      "^(sudo\\s+(-n\\s+)?)?service\\s+shiny-server\\s+(reload|restart)$",
+      "^(sudo\\s+(-n\\s+)?)?/etc/init\\.d/shiny-server\\s+(reload|restart)$"
+    )
+    if (!any(vapply(safePatterns, function(p) grepl(p, reloadCommand), logical(1)))) {
+      stop("Invalid reloadCommand: only standard systemctl/service reload commands are allowed for security")
+    }
+  }
+
   # Validate keyfile exists if provided
   keyfile <- normalizePath(path.expand(keyfile), mustWork = FALSE)
   if (!file.exists(keyfile)) {
@@ -66,6 +107,10 @@ setAccount <- function(username,
   
   configFile <- file.path(configDir, "config.json")
   jsonlite::write_json(config, configFile, auto_unbox = TRUE, pretty = TRUE)
+
+  # Set secure file permissions (user read/write only) on config file
+  # This protects credentials from other users on the system
+  Sys.chmod(configFile, mode = "0600")
   
   cli::cli_alert_success("Account configured successfully")
   cli::cli_alert_info("Configuration saved to {configFile}")

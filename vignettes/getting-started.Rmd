@@ -1,0 +1,324 @@
+---
+title: "Getting Started with shinyconnect"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with shinyconnect}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = FALSE
+)
+```
+
+## Overview
+
+`shinyconnect` enables you to deploy Shiny applications, R Markdown documents, and Plumber APIs to any remote server running Shiny Server using SSH. This vignette walks through a complete deployment workflow using the included demo application.
+
+## Prerequisites
+
+Before deploying, ensure you have:
+
+1. **Local machine**:
+   - R (version 3.5.0 or higher)
+   - SSH key pair for authentication
+   - The `shinyconnect` package installed
+
+2. **Remote server**:
+   - Shiny Server (open-source or professional edition)
+   - R installed
+   - SSH access configured
+   - Write permissions to deployment directory
+
+## Installation
+
+```{r install}
+# Install from GitHub
+remotes::install_github("mianaz/shinyconnect")
+
+# Load the package
+library(shinyconnect)
+```
+
+## Step 1: Configure Your Server Account
+
+The first step is to configure your server connection. This stores your SSH credentials and server paths securely.
+
+```{r configure}
+# Basic configuration
+setAccount(
+  name = "myserver",              # A friendly name for this server
+  username = "deploy",             # Your SSH username
+  server = "app.example.com",      # Server hostname or IP
+  keyfile = "~/.ssh/id_rsa",       # Path to your SSH private key
+  remotePath = "/srv/shiny-server" # Where apps will be deployed
+)
+```
+
+### Advanced Configuration
+
+For production deployments, you can specify additional options:
+
+```{r configure-advanced}
+setAccount(
+  name = "production",
+  username = "ubuntu",
+  server = "prod.example.com",
+  keyfile = "~/.ssh/prod_key",
+  remotePath = "/srv/shiny-server",
+  port = 22,                                    # Custom SSH port
+  publicBaseUrl = "https://apps.example.com",   # Public URL for apps
+  reloadCommand = "sudo systemctl reload shiny-server" # Optional reload
+)
+```
+
+### Verify Configuration
+
+You can view your configured accounts:
+
+```{r view-accounts}
+# List all accounts
+accounts <- getAccount()
+print(accounts)
+
+# View specific account
+account <- getAccount("myserver")
+print(account)
+```
+
+## Step 2: Prepare Your Application
+
+Let's use the included demo app as an example:
+
+```{r locate-example}
+# Find the example app path
+example_path <- system.file("examples/hello-shiny", package = "shinyconnect")
+print(example_path)
+
+# View the app structure
+list.files(example_path, recursive = TRUE)
+```
+
+The demo app (`hello-shiny`) is a simple Shiny application that:
+- Uses `ggplot2` for visualization (demonstrates dependency detection)
+- Has interactive controls
+- Shows deployment information
+
+### Test Locally First
+
+Before deploying, test your app locally:
+
+```{r test-local}
+library(shiny)
+runApp(example_path)
+```
+
+## Step 3: Deploy Your Application
+
+Once your app works locally, deploy it to your server:
+
+```{r deploy}
+# Deploy the example app
+deployApp(
+  appDir = example_path,
+  appName = "hello-shiny",
+  account = "myserver"
+)
+```
+
+### What Happens During Deployment
+
+The `deployApp()` function:
+
+1. **Scans dependencies**: Analyzes your R files to detect required packages
+2. **Creates bundle**: Packages your app files (excluding large/unnecessary files)
+3. **Transfers via SSH**: Securely uploads to your server
+4. **Installs packages**: Automatically installs missing dependencies on the server
+5. **Configures app**: Sets up the app directory structure
+6. **Reloads server**: (Optional) Restarts Shiny Server to load the new app
+
+### Deployment Output
+
+You'll see progress messages like:
+
+```
+✔ Connected to myserver (app.example.com)
+✔ Detected 2 package dependencies
+✔ Created deployment bundle (120 KB)
+✔ Uploaded to /srv/shiny-server/hello-shiny
+✔ Installed 1 missing package
+✔ App deployed successfully
+→ https://app.example.com/hello-shiny/
+```
+
+## Step 4: Verify Your Deployment
+
+After deployment, verify your app is running:
+
+```{r verify}
+# View deployment history
+deployments <- listDeployments()
+print(deployments)
+
+# Get details for specific deployment
+deployment <- loadDeploymentRecord("hello-shiny")
+print(deployment$timestamp)
+print(deployment$account)
+print(deployment$url)
+```
+
+Open the URL in your browser to see your deployed app!
+
+## Deploying Your Own App
+
+Now that you've deployed the demo, try deploying your own app:
+
+```{r deploy-own}
+# Deploy from current working directory
+deployApp()
+
+# Deploy with custom name
+deployApp(appName = "my-dashboard")
+
+# Deploy from specific directory
+deployApp(
+  appDir = "~/projects/sales-dashboard",
+  appName = "sales-dashboard",
+  account = "production"
+)
+```
+
+## Managing Dependencies
+
+### Option 1: Auto-detection (Default)
+
+By default, `shinyconnect` scans your R files and automatically detects required packages:
+
+```{r auto-deps}
+# Automatically detects and installs dependencies
+deployApp(appDir = "myapp")
+```
+
+### Option 2: Using renv
+
+For reproducible deployments, use `renv`:
+
+```{r renv}
+# In your app directory
+renv::init()
+renv::snapshot()
+
+# Deploy - will use renv.lock automatically
+deployApp(appDir = "myapp")
+```
+
+### Option 3: Server-wide Packages
+
+Pre-install common packages on your server to speed up deployments:
+
+```bash
+# On your server
+sudo R -e "install.packages(c('shiny', 'ggplot2', 'dplyr', 'tidyr'))"
+```
+
+## Multiple Server Workflow
+
+You can configure multiple servers (e.g., staging and production):
+
+```{r multi-server}
+# Configure staging
+setAccount(
+  name = "staging",
+  username = "deploy",
+  server = "staging.example.com",
+  keyfile = "~/.ssh/id_rsa",
+  remotePath = "/srv/shiny-server"
+)
+
+# Configure production
+setAccount(
+  name = "production",
+  username = "deploy",
+  server = "prod.example.com",
+  keyfile = "~/.ssh/prod_key",
+  remotePath = "/srv/shiny-server"
+)
+
+# Deploy to staging first
+deployApp(appDir = "myapp", account = "staging")
+
+# Test on staging, then deploy to production
+deployApp(appDir = "myapp", account = "production")
+```
+
+## Troubleshooting
+
+### SSH Connection Issues
+
+```{r ssh-test}
+# Test SSH connection manually
+system("ssh -i ~/.ssh/id_rsa user@server 'echo Connected'")
+
+# Verify key permissions (should be 600)
+system("chmod 600 ~/.ssh/id_rsa")
+```
+
+### View Package Dependencies
+
+```{r view-deps}
+# See what dependencies will be detected
+deps <- detectDependencies(appDir = "myapp")
+print(deps)
+```
+
+### Check Server Logs
+
+```bash
+# On your server
+sudo journalctl -u shiny-server -n 50
+
+# Or check log files
+cat /var/log/shiny-server/*.log
+```
+
+## Next Steps
+
+- See `vignette("non-sudo-deploy")` for deploying without sudo privileges
+- Read `PACKAGE_MANAGEMENT.md` for advanced dependency strategies
+- Check `SERVER_SETUP.md` for detailed server configuration
+- Explore the `future-enhancements/` directory for upcoming features
+
+## Example Workflow Summary
+
+```{r summary, eval=FALSE}
+library(shinyconnect)
+
+# 1. One-time setup
+setAccount(
+  name = "myserver",
+  username = "deploy",
+  server = "example.com",
+  keyfile = "~/.ssh/id_rsa",
+  remotePath = "/srv/shiny-server"
+)
+
+# 2. Deploy example app
+example_path <- system.file("examples/hello-shiny", package = "shinyconnect")
+deployApp(appDir = example_path, appName = "hello-shiny")
+
+# 3. Deploy your own app
+deployApp(appDir = "path/to/myapp", appName = "myapp")
+
+# 4. View deployments
+listDeployments()
+```
+
+## Getting Help
+
+- Use `?deployApp` for function documentation
+- Report issues at: https://github.com/mianaz/shinyconnect/issues
+- Check README for quick reference

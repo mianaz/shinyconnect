@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  shiny-server:
+    build: .
+    container_name: shinyconnect-demo
+    ports:
+      - "3838:3838"  # Shiny Server
+      - "2222:22"    # SSH (mapped to 2222 to avoid conflicts)
+    volumes:
+      - ./ssh-keys/demo_key.pub:/home/deploy/.ssh/authorized_keys:ro
+      - shiny-apps:/srv/shiny-server
+      - shiny-logs:/var/log/shiny-server
+    environment:
+      - USER=deploy
+    restart: unless-stopped
+
+volumes:
+  shiny-apps:
+  shiny-logs:

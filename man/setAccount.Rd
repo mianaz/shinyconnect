@@ -4,7 +4,7 @@
 \title{Set Shiny Server Account}
 \usage{
 setAccount(username, server = NULL, port = 22, keyfile = "~/.ssh/id_rsa",
-  remotePath = "/srv/shiny-apps", publicBaseUrl = NULL, reloadCommand = NULL)
+  remotePath = "/srv/shiny-server", publicBaseUrl = NULL, reloadCommand = NULL)
 }
 \arguments{
   \item{username}{SSH username}

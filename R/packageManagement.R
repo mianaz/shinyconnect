@@ -158,9 +158,32 @@ installPackagesRemote <- function(appName, packages, server, port, username, key
     cli::cli_alert_info("No additional packages to install")
     return(invisible())
   }
-  
+
+  # Validate inputs to prevent injection attacks
+  if (!is.character(server) || length(server) != 1 || !grepl("^[a-zA-Z0-9._-]+$", server)) {
+    stop("Invalid server address: must contain only alphanumeric characters, dots, hyphens, and underscores")
+  }
+  if (!is.character(username) || length(username) != 1 || !grepl("^[a-zA-Z0-9_-]+$", username)) {
+    stop("Invalid username: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.numeric(port) || port < 1 || port > 65535) {
+    stop("Invalid port: must be a number between 1 and 65535")
+  }
+  if (!is.character(appName) || length(appName) != 1 || !grepl("^[a-zA-Z0-9_-]+$", appName)) {
+    stop("Invalid appName: must contain only alphanumeric characters, hyphens, and underscores")
+  }
+  if (!is.character(remotePath) || length(remotePath) != 1 || grepl("[;|&`$]", remotePath)) {
+    stop("Invalid remotePath: contains forbidden shell characters")
+  }
+  # Validate package names - only allow valid R package name characters
+  for (pkg in packages) {
+    if (!grepl("^[a-zA-Z][a-zA-Z0-9.]*$", pkg)) {
+      stop("Invalid package name '", pkg, "': R package names must start with a letter and contain only letters, numbers, and dots")
+    }
+  }
+
   cli::cli_progress_step("Installing {length(packages)} package{?s} on server")
-  
+
   keyfile <- normalizePath(keyfile, mustWork = TRUE)
   
   session <- ssh::ssh_connect(

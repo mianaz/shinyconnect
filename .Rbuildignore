@@ -10,3 +10,4 @@
 ^SERVER_SETUP\.md$
 ^\.git$
 ^\.gitignore$
+^inst/docker-demo/ssh-keys$

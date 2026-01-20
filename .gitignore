@@ -21,6 +21,7 @@ Thumbs.db
 *.key
 *.ppk
 .env
+inst/docker-demo/ssh-keys/
 
 # Local configuration
 config/*.json

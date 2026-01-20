@@ -27,6 +27,49 @@ remotes::install_github("mianaz/shinyconnect")
 devtools::install_local("/path/to/shinyconnect")
 ```
 
+## Try the Demo
+
+### Docker Demo (Complete End-to-End Workflow)
+
+Experience the full deployment workflow with a local Shiny Server running in Docker:
+
+```bash
+# Navigate to the demo directory
+cd inst/docker-demo
+
+# Setup and start the demo server
+./setup.sh
+docker-compose up -d
+```
+
+```r
+# Deploy the example app
+library(shinyconnect)
+source(system.file("docker-demo/demo.R", package = "shinyconnect"))
+
+# View deployed app at: http://localhost:3838/hello-shiny/
+```
+
+See [inst/docker-demo/README.md](inst/docker-demo/README.md) for detailed instructions.
+
+### Standalone Example
+
+Run the example app locally without deployment:
+
+```r
+library(shinyconnect)
+example_path <- system.file("examples/hello-shiny", package = "shinyconnect")
+shiny::runApp(example_path)
+```
+
+### Tutorial
+
+View the comprehensive getting-started vignette:
+
+```r
+vignette("getting-started", package = "shinyconnect")
+```
+
 ## Quick Start
 
 ### 1. Configure Server Account
@@ -225,6 +268,36 @@ Planned enhancements (see `future-enhancements/` directory):
 - Enhanced package source support (GitHub, GitLab, Bioconductor)
 - Deployment rollback functionality
 
+## Security Considerations
+
+`shinyconnect` implements several security measures to protect your deployments:
+
+### Input Validation
+All user inputs (server addresses, usernames, app names, paths) are validated to prevent command injection attacks. Invalid characters are rejected with clear error messages.
+
+### Secure Credential Storage
+- Configuration files are stored with restricted permissions (0600 - user read/write only)
+- Config directory is created with 0700 permissions
+- SSH key paths are validated before use
+
+### SSH Security
+- Uses the `ssh` R package for secure connections (not shell commands)
+- Supports key-based authentication only (no password storage)
+- Host key verification is enabled by default
+
+### Reload Command Restrictions
+Custom `reloadCommand` values are validated to only allow standard systemd/sysvinit commands for reloading shiny-server, preventing arbitrary command execution.
+
+### Best Practices
+1. **Use dedicated SSH keys** for deployment (not your personal key)
+2. **Restrict SSH user permissions** on the server to only necessary directories
+3. **Use a non-root user** for deployments
+4. **Keep SSH keys secure** with proper file permissions (0600)
+5. **Review deployed app code** before deployment to production
+
+### Reporting Security Issues
+If you discover a security vulnerability, please report it privately via GitHub Security Advisories rather than public issues.
+
 ## Contributing
 
 We welcome contributions! Please:
@@ -241,7 +314,11 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## Support
 
-- **Documentation**: See package vignettes and help files
+- **Documentation**:
+  - `vignette("getting-started")` - Complete deployment workflow tutorial
+  - `vignette("non-sudo-deploy")` - Deploying without sudo privileges
+  - Package help files (`?deployApp`, `?setAccount`, etc.)
+- **Demo App**: `system.file("examples/hello-shiny", package = "shinyconnect")`
 - **Issues**: Report bugs on GitHub Issues
 - **Questions**: Open a discussion on GitHub Discussions
 
